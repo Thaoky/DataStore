@@ -19,8 +19,30 @@ DataStore = addon
 local GetAddOnMetadata = C_AddOns and C_AddOns.GetAddOnMetadata or GetAddOnMetadata
 addon.Version = format("v%s", GetAddOnMetadata(addonName, "Version"))
 
+-- WoW Forever has no realms (GetRealmName() returns ""), characters belong to a ruleset instead.
+-- Returns the name of the current ruleset, or nil if the game rules API is not available.
+local function GetForeverRuleset()
+	local rules = Enum.GameRule
+	if not (C_GameRules and C_GameRules.IsGameRuleActive and rules and rules.PvPRuleset and rules.RPRuleset) then return end
+
+	local IsGameRuleActive = C_GameRules.IsGameRuleActive
+
+	-- Hardcore (announced, not live yet) : its characters can only interact with each other, so it takes precedence
+	if rules.HardcoreRuleset and IsGameRuleActive(rules.HardcoreRuleset) then return "Hardcore" end
+
+	local isPvP = IsGameRuleActive(rules.PvPRuleset)
+	local isRP = IsGameRuleActive(rules.RPRuleset)
+
+	if isPvP and isRP then return "Roleplay PvP" end
+	if isPvP then return "PvP" end
+	if isRP then return "Roleplay" end
+	return "Normal"
+end
+
 addon.ThisAccount = "Default"
-addon.ThisRealm = GetRealmName()
+-- On Forever, the ruleset is used as the realm, so that all realm based features (keys, listings, guilds, ..) work per ruleset.
+-- The ruleset names are part of the keys saved to disk, they must never be localized.
+addon.ThisRealm = AddonFactory.isForever and GetForeverRuleset() or GetRealmName()
 addon.ThisChar = AddonFactory:GetPlayerName()
 
 addon.ThisCharKey = format("%s.%s.%s", addon.ThisAccount, addon.ThisRealm, addon.ThisChar)
@@ -42,6 +64,31 @@ local function _GetGuildName(characterKey)
 	local guildID = _GetCharacterGuildID(characterKey)
 	if guildID then
 		return guildNames[guildID]
+	end
+end
+
+-- WoW Forever : data saved before rulesets were supported uses an empty realm ("Default..Name").
+-- Move the current character, and its guild, to the current ruleset. Their IDs, and thus their data in all modules, are kept.
+-- Other characters are moved when they log in, as their ruleset is unknown until then.
+local function MoveToRuleset()
+	if addon.ThisRealm == "" then return end		-- ruleset unknown, nothing to move
+
+	local account = addon.ThisAccount
+	local oldKey = format("%s..%s", account, addon.ThisChar)
+	local characterID = addon:RenameInSetAndList(allCharacters, oldKey, addon.ThisCharKey)
+	if not characterID then return end
+
+	-- The character's guild
+	local guildID = DataStore_CharacterGuilds[characterID]
+	local guilds = DataStore:CreateSetAndList(DataStore_GuildIDs)
+	local oldGuildKey = guildID and guilds.List[guildID]
+
+	if oldGuildKey then
+		local guildAccount, guildRealm, guild = strsplit(".", oldGuildKey)
+
+		if guildAccount == account and guildRealm == "" then
+			addon:RenameInSetAndList(guilds, oldGuildKey, format("%s.%s.%s", account, addon.ThisRealm, guild))
+		end
 	end
 end
 
@@ -69,7 +116,11 @@ AddonFactory:OnAddonLoaded(addonName, function()
 	
 	-- Base character information
 	allCharacters = DataStore:CreateSetAndList(DataStore_CharacterIDs)
-	
+
+	if AddonFactory.isForever then
+		MoveToRuleset()
+	end
+
 	local id = addon:StoreToSetAndList(allCharacters, addon.ThisCharKey)
 	DataStore_CharacterGUIDs[id] = UnitGUID("player")
 	addon.ThisCharID = id

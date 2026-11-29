@@ -10,10 +10,11 @@ The sequence imitates the game's :
 	3) ADDON_LOADED, then PLAYER_LOGIN are triggered
 
 Usage :
-	local ds = Sandbox.Boot("Retail")									-- fresh install, logged in
+	local ds = Sandbox.Boot("Retail")							-- fresh install, logged in
 	local ds = Sandbox.Boot("Forever", { savedVariables = sv })	-- next session, with data from a previous one
 	ds.DataStore:GetCharacters()
-	local sv = ds:SavedVariables()										-- what the game would write to disk at logout
+	local sv = ds:SavedVariables()								-- what the game would write to disk at logout
+	ds:FireEvent("PLAYER_GUILD_UPDATE")							-- a game event, after login
 --]]
 
 local Sandbox = {}
@@ -260,7 +261,7 @@ local function CreateEnvironment(sandbox)
 	env.GetLocale = function() return "enUS" end
 	env.GetExpansionLevel = function() return client.expansionLevel end
 	env.GetRealmName = function() return client.realm end
-	env.GetNormalizedRealmName = function() return (client.realm:gsub("[%s%-]", "")) end
+	env.GetNormalizedRealmName = function() return client.normalizedRealm end
 	env.GetRealmID = function() return client.realmID end
 	env.UnitName = function(unit)
 		if unit == "player" then return client.playerName, client.playerSurname end
@@ -274,9 +275,13 @@ local function CreateEnvironment(sandbox)
 	end
 
 	-- Guild
+	-- On a normal login, GetGuildInfo("player") returns nil until the game sends the first guild event (see :FireEvent).
+	-- After a /reload, the guild is known right away (see options.reload in Sandbox.Load).
 	env.GetGuildInfo = function(unit)
 		local guild = client.guild
-		if unit == "player" and guild then return guild.name, guild.rankName, guild.rankIndex, guild.realm end
+		if unit == "player" and guild and sandbox.guildInfoReady then
+			return guild.name, guild.rankName, guild.rankIndex, guild.realm
+		end
 	end
 	env.IsInGuild = function() return client.guild ~= nil end
 	env.GetNumGuildMembers = function() return 0, 0 end
@@ -339,12 +344,14 @@ Sandbox.addonDir = nil
 --		clientName : a profile name from clients.lua
 --		options.client : overrides for that profile (ex: { gameRules = {...} })
 --		options.savedVariables : the SavedVariables of a previous session, as returned by :SavedVariables()
+--		options.reload : true to simulate a /reload instead of a normal login (guild info is available right away)
 function Sandbox.Load(clientName, options)
 	options = options or {}
 	local clients = Sandbox.clients
 
 	local sandbox = setmetatable({
 		client = clients.Get(clientName, options.client),
+		guildInfoReady = options.reload == true,
 		addonLoadedCallbacks = {},
 		loginCallbacks = {},
 		listeners = {},
@@ -352,7 +359,6 @@ function Sandbox.Load(clientName, options)
 		serialized = {},
 		sentMessages = {},
 		printed = {},
-		loadedFiles = {},
 	}, { __index = Sandbox })
 
 	local env = CreateEnvironment(sandbox)
@@ -373,7 +379,6 @@ function Sandbox.Load(clientName, options)
 		local chunk = assert(loadfile(Sandbox.addonDir .. "/" .. path))
 		setfenv(chunk, env)
 		chunk(ADDON_NAME, addonTable)
-		table.insert(sandbox.loadedFiles, path)
 	end
 
 	for _, path in ipairs(files) do
@@ -403,6 +408,21 @@ end
 -- Triggers PLAYER_LOGIN
 function Sandbox:FireLogin()
 	for _, callback in ipairs(self.loginCallbacks) do callback() end
+	return self
+end
+
+-- Events after which the game returns the player's guild info
+local GUILD_INFO_EVENTS = { PLAYER_GUILD_UPDATE = true, PLAYER_ALIVE = true }
+
+-- Triggers a game event, as the game would. Like in the game, an event nobody listens to does nothing.
+-- ex: ds:FireEvent("PLAYER_GUILD_UPDATE")
+function Sandbox:FireEvent(event, ...)
+	if GUILD_INFO_EVENTS[event] then
+		self.guildInfoReady = true
+	end
+
+	local callback = self.listeners[event]
+	if callback then callback(event, ...) end
 	return self
 end
 

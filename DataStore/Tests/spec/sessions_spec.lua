@@ -25,14 +25,14 @@ for _, clientName in ipairs(clients.RealmBased) do
 			expect.equal(DS.ThisCharID, 2)
 			expect.equal(DS:GetCharacter(client.playerName), "Default." .. realm .. "." .. client.playerName)
 			expect.equal(DS:GetCharacter("Altiana"), "Default." .. realm .. ".Altiana")
-			expect.equal(alt.env.DataStore_CharacterGUIDs[1], client.guid)
-			expect.equal(alt.env.DataStore_CharacterGUIDs[2], "Player-9-00000009")
+			expect.equal(DS:GetCharacterIDByGUID(client.guid), 1)
+			expect.equal(DS:GetCharacterIDByGUID("Player-9-00000009"), 2)
 		end)
 
 		it("the main logging back in after the alt keeps ID 1", function()
 			local main = Sandbox.Boot(clientName)
 			local alt = Sandbox.Boot(clientName, {
-				client = { playerName = "Altiana" },
+				client = { playerName = "Altiana", guid = "Player-9-00000009" },
 				savedVariables = main:SavedVariables(),
 			})
 			local again = Sandbox.Boot(clientName, { savedVariables = alt:SavedVariables() })
@@ -41,13 +41,7 @@ for _, clientName in ipairs(clients.RealmBased) do
 			expect.equal(again.DataStore:GetNumCharactersInDB(), 2)
 		end)
 
-		it("guild names are known in the next session", function()
-			local first = Sandbox.Boot(clientName, { client = { guild = { name = "Order of Dawn" } } })
-			first.listeners["PLAYER_GUILD_UPDATE"]()
-
-			local second = Sandbox.Boot(clientName, { savedVariables = first:SavedVariables() })
-			expect.equal(second.DataStore:GetGuildName(second.DataStore.ThisCharKey), "Order of Dawn")
-		end)
+		-- Guild data across sessions : see guilds_spec
 
 		describe("character sanitization at login", function()
 			-- When the DataStore_Characters module is installed, keys without character info are considered invalid.

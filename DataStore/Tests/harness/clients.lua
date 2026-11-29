@@ -15,6 +15,7 @@ local clients = {}
 clients.Retail = {
 	buildVersion = 120105,
 	realm = "Marécage de Zangar",			-- non-ASCII characters and spaces on purpose
+	normalizedRealm = "MarécagedeZangar",	-- what GetNormalizedRealmName() returns, also the realm format of GetGuildInfo()
 	realmID = 1,
 	playerName = "Thaoky",
 	faction = "Alliance",
@@ -25,6 +26,7 @@ clients.Retail = {
 clients.Mists = {
 	buildVersion = 50504,
 	realm = "Mirage Raceway",
+	normalizedRealm = "MirageRaceway",
 	realmID = 2,
 	playerName = "Alyndra",
 	faction = "Horde",
@@ -35,6 +37,7 @@ clients.Mists = {
 clients.TBC = {
 	buildVersion = 20505,
 	realm = "Spineshatter",
+	normalizedRealm = "Spineshatter",
 	realmID = 3,
 	playerName = "Brannoc",
 	faction = "Alliance",
@@ -45,6 +48,7 @@ clients.TBC = {
 clients.Classic = {
 	buildVersion = 11509,
 	realm = "Pyrewood Village",
+	normalizedRealm = "PyrewoodVillage",
 	realmID = 4,
 	playerName = "Corwyn",
 	faction = "Horde",
@@ -52,10 +56,11 @@ clients.Classic = {
 	expansionLevel = 0,
 }
 
--- Realmless client
+-- The Forever client has "rulesets" instead of realms
 clients.Forever = {
 	buildVersion = 16001,
 	realm = "",
+	normalizedRealm = "",
 	realmID = 0,
 	playerName = "Elara",
 	playerSurname = "Dawnwhisper",
@@ -63,7 +68,7 @@ clients.Forever = {
 	guid = "Player-7055-00000005",
 	expansionLevel = 0,
 	regionalUniqueNames = true,
-	gameRules = { PvPRuleset = false, RPRuleset = true, HardcoreRuleset = false },		-- "Roleplay"
+	gameRules = { PvPRuleset = false, RPRuleset = true, HardcoreRuleset = false }, -- The "Roleplay" ruleset
 }
 
 -- Clients that still have realms, in .toc order

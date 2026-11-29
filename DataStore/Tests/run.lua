@@ -3,7 +3,7 @@
 Runs DataStore's tests outside of the game. Requires a Lua 5.1 interpreter (the Lua version of the WoW client).
 
 	lua DataStore/Tests/run.lua						(from the repository root)
-	lua DataStore/Tests/run.lua keys				(only spec files whose name contains "keys")
+	lua DataStore/Tests/run.lua guilds				(only spec files whose name contains "guilds")
 
 Exit code is 0 when all tests pass, 1 otherwise.
 --]]
@@ -39,6 +39,7 @@ local specEnv = setmetatable({
 	Serialize = T.Serialize,
 }, { __index = _G })
 
+-- Run all the tests in the spec files
 for _, name in ipairs(specs) do
 	if not filter or name:find(filter, 1, true) then
 		local chunk = assert(loadfile(testsDir .. "/spec/" .. name .. ".lua"))
@@ -49,6 +50,7 @@ end
 
 io.write("\n\n")
 
+-- Print test results
 for _, failure in ipairs(T.failures) do
 	io.write("FAILED: ", failure.name, "\n", failure.err, "\n\n")
 end

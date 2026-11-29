@@ -26,7 +26,10 @@ On Windows, a Lua 5.1 interpreter can be installed with `winget install rjpcompu
 
 The game API is simulated by small fakes. `harness/clients.lua` describes what each supported client returns
 (realm name, player name, version flags, etc.), so the same tests run against **Retail, Mists, TBC and Classic Era**.
-WoW Forever has its own profile, with values measured in-game.
+
+Game events that happen after login are triggered with `ds:FireEvent("PLAYER_GUILD_UPDATE")`. As in the game, the
+player's guild is unknown (`GetGuildInfo("player")` returns nil) until such an event, except after a `/reload`:
+`Sandbox.Boot("Retail", { reload = true })`.
 
 A test can also simulate several sessions: `ds:SavedVariables()` returns what the game would write at logout,
 and can be passed to the next `Sandbox.Boot()`.

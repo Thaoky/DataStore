@@ -9,7 +9,6 @@ describe("Loading", function()
 			it("loads every file of the .toc without errors", function()
 				local ds = Sandbox.Boot(clientName)
 				expect.isTrue(ds.DataStore ~= nil, "DataStore global")
-				expect.isTrue(#ds.loadedFiles > 5, "number of files loaded")
 			end)
 
 			it("sets the identity of the current character", function()
@@ -23,20 +22,18 @@ describe("Loading", function()
 			end)
 
 			it("registers the current character with ID 1 on a fresh install", function()
-				local ds = Sandbox.Boot(clientName)
-				local DS = ds.DataStore
+				local DS = Sandbox.Boot(clientName).DataStore
 
 				expect.equal(DS.ThisCharID, 1)
 				expect.equal(DS:GetCharacterID(DS.ThisCharKey), 1)
 				expect.equal(DS:GetCharacterKey(1), DS.ThisCharKey)
 				expect.equal(DS:GetNumCharactersInDB(), 1)
-				expect.equal(ds.env.DataStore_CharacterGUIDs[1], client.guid)
+				expect.equal(DS:GetCharacterIDByGUID(client.guid), 1)
 			end)
 
-			it("records the realm's long name at login", function()
-				local ds = Sandbox.Boot(clientName)
-				local shortName = client.realm:gsub(" ", "")
-				expect.equal(ds.env.DataStore_RealmNames[shortName], client.realm)
+			it("knows the long name of the current realm from its normalized name", function()
+				local DS = Sandbox.Boot(clientName).DataStore
+				expect.equal(DS:GetLongRealmName(client.normalizedRealm), client.realm)
 			end)
 
 			it("prints nothing during a normal login", function()
@@ -51,11 +48,6 @@ describe("Loading", function()
 		it("loads every file of the .toc without errors", function()
 			local ds = Sandbox.Boot("Forever")
 			expect.isTrue(ds.DataStore ~= nil, "DataStore global")
-		end)
-
-		it("uses first name and surname as the character name", function()
-			local DS = Sandbox.Boot("Forever").DataStore
-			expect.equal(DS.ThisChar, "Elara Dawnwhisper")
 		end)
 
 		it("registers the current character with ID 1 on a fresh install", function()

@@ -8,18 +8,20 @@ for _, clientName in ipairs(clients.RealmBased) do
 	local OTHER_ACCOUNT = "Shared"
 
 	-- Characters known from previous sessions. The logged-in character is new, and will get ID 5.
-	local function Boot()
-		return Sandbox.Boot(clientName, {
-			savedVariables = fixtures.SavedVariables({
-				characters = {
-					"Default." .. realm .. ".Zeph",				-- 1
-					"Default." .. OTHER_REALM .. ".Kael",		-- 2
-					OTHER_ACCOUNT .. "." .. realm .. ".Mira",	-- 3
-					"Default." .. realm .. ".Ayla",				-- 4
-				},
-				guids = { "Player-1-0000000A", "Player-1-0000000B", "Player-1-0000000C", "Player-1-0000000D" },
-			}),
+	-- otherSavedVariables : optional, SavedVariables of other add-ons
+	local function Boot(otherSavedVariables)
+		local savedVariables = fixtures.SavedVariables({
+			characters = {
+				"Default." .. realm .. ".Zeph",				-- 1
+				"Default." .. OTHER_REALM .. ".Kael",		-- 2
+				OTHER_ACCOUNT .. "." .. realm .. ".Mira",	-- 3
+				"Default." .. realm .. ".Ayla",				-- 4
+			},
+			guids = { "Player-1-0000000A", "Player-1-0000000B", "Player-1-0000000C", "Player-1-0000000D" },
 		})
+		for name, value in pairs(otherSavedVariables or {}) do savedVariables[name] = value end
+
+		return Sandbox.Boot(clientName, { savedVariables = savedVariables })
 	end
 
 	describe("Characters (" .. clientName .. ")", function()
@@ -164,6 +166,31 @@ for _, clientName in ipairs(clients.RealmBased) do
 				local DS = Boot().DataStore
 				DS:DeleteCharacter("Kael", OTHER_REALM)
 				expect.isNil(DS:GetCharacter("Kael", OTHER_REALM))
+			end)
+
+			it("also deletes the character's data in the other DataStore modules", function()
+				-- A module's per character data, indexed by character ID : Zeph is 1, Ayla is 4
+				local function ModuleData() return { [1] = { owner = "Zeph" }, [4] = { owner = "Ayla" } } end
+				local ds = Boot({
+					DataStore_Containers_Characters = ModuleData(),
+					DataStore_Containers_Keystones = ModuleData(),
+				})
+				local DS = ds.DataStore
+
+				-- What the DataStore_Containers module does when it loads
+				DS:RegisterModule({
+					addon = {},
+					addonName = "DataStore_Containers",
+					characterTables = { DataStore_Containers_Characters = {} },
+					characterIdTables = { DataStore_Containers_Keystones = {} },
+				})
+
+				DS:DeleteCharacter("Zeph")
+
+				-- The module's data, as it would be written to disk
+				for _, tableName in ipairs({ "DataStore_Containers_Characters", "DataStore_Containers_Keystones" }) do
+					expect.same(ds.env[tableName], { [4] = { owner = "Ayla" } }, tableName)
+				end
 			end)
 
 			it("never deletes the current character", function()

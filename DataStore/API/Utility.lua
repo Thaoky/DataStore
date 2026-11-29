@@ -126,6 +126,21 @@ function addon:StoreToSetAndList(container, value)
 	return set[value]			-- return this list's index
 end
 
+function addon:RenameInSetAndList(container, oldValue, newValue)
+	-- Replace a value, keeping its index. Nothing happens if the new value is already referenced.
+	-- Returns the index of the renamed value, or nil if nothing was renamed.
+	local set = container.Set
+	local index = set[oldValue]
+
+	if not index or set[newValue] then return end
+
+	set[newValue] = index
+	set[oldValue] = nil
+	container.List[index] = newValue
+
+	return index
+end
+
 function addon:RemoveFromSetAndList(container, value)
 	local set = container.Set
 

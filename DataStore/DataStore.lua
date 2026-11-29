@@ -19,7 +19,7 @@ DataStore = addon
 local GetAddOnMetadata = C_AddOns and C_AddOns.GetAddOnMetadata or GetAddOnMetadata
 addon.Version = format("v%s", GetAddOnMetadata(addonName, "Version"))
 
--- WoW Forever has no realms (GetRealmName() returns ""), characters belong to a ruleset instead.
+-- WoW Forever has no realms (since the Nov 20, 2026 hotfix, GetRealmName() returns ""), characters belong to a ruleset instead.
 -- Returns the name of the current ruleset, or nil if the game rules API is not available.
 local function GetForeverRuleset()
 	local rules = Enum.GameRule
@@ -38,6 +38,9 @@ local function GetForeverRuleset()
 	if isRP then return "Roleplay" end
 	return "Normal"
 end
+
+-- The names returned by GetForeverRuleset()
+local rulesets = { ["Normal"] = true, ["PvP"] = true, ["Roleplay"] = true, ["Roleplay PvP"] = true, ["Hardcore"] = true }
 
 addon.ThisAccount = "Default"
 -- On Forever, the ruleset is used as the realm, so that all realm based features (keys, listings, guilds, ..) work per ruleset.
@@ -67,29 +70,63 @@ local function _GetGuildName(characterKey)
 	end
 end
 
--- WoW Forever : data saved before rulesets were supported uses an empty realm ("Default..Name").
--- Move the current character, and its guild, to the current ruleset. Their IDs, and thus their data in all modules, are kept.
+-- WoW Forever : until the Nov 20, 2026 hotfix, GetRealmName() returned a hidden server name (ex: "CAMWOW US2 Realm 11 RP"), then "".
+-- A character may thus have been saved under either realm, or both : "Default.CAMWOW US2 Realm 11 RP.Name", "Default..Name".
+local duplicateKeys = {}		-- keys of the current character's duplicates, deleted at login, once all modules are loaded
+
+local function MoveGuildToRuleset(characterID)
+	local guildID = DataStore_CharacterGuilds[characterID]
+	local guilds = DataStore:CreateSetAndList(DataStore_GuildIDs)
+	local oldGuildKey = guildID and guilds.List[guildID]
+	if not oldGuildKey then return end
+
+	local account, realm, guild = strsplit(".", oldGuildKey)
+
+	if account == addon.ThisAccount and not rulesets[realm] then
+		addon:RenameInSetAndList(guilds, oldGuildKey, format("%s.%s.%s", account, addon.ThisRealm, guild))
+	end
+end
+
+-- Move the current character, and its guild, to the current ruleset. The ID, and thus the data in all modules, is kept from
+-- the ruleset entry if there is one, otherwise from the most recent entry : only it has the current state of what is saved
+-- when visiting something (bank, mail..). The other entries are duplicates.
 -- Other characters are moved when they log in, as their ruleset is unknown until then.
 local function MoveToRuleset()
 	if addon.ThisRealm == "" then return end		-- ruleset unknown, nothing to move
 
-	local account = addon.ThisAccount
-	local oldKey = format("%s..%s", account, addon.ThisChar)
-	local characterID = addon:RenameInSetAndList(allCharacters, oldKey, addon.ThisCharKey)
-	if not characterID then return end
+	-- The character's entries under a realm that is not a ruleset (Forever names are unique, the name is enough)
+	local entries = {}
+	for key in pairs(allCharacters.Set) do
+		local account, realm, name = strsplit(".", key)
 
-	-- The character's guild
-	local guildID = DataStore_CharacterGuilds[characterID]
-	local guilds = DataStore:CreateSetAndList(DataStore_GuildIDs)
-	local oldGuildKey = guildID and guilds.List[guildID]
-
-	if oldGuildKey then
-		local guildAccount, guildRealm, guild = strsplit(".", oldGuildKey)
-
-		if guildAccount == account and guildRealm == "" then
-			addon:RenameInSetAndList(guilds, oldGuildKey, format("%s.%s.%s", account, addon.ThisRealm, guild))
+		if account == addon.ThisAccount and name == addon.ThisChar and not rulesets[realm] then
+			table.insert(entries, key)
 		end
 	end
+
+	if #entries == 0 then return end
+
+	-- Most recent entry (highest ID) first
+	table.sort(entries, function(a, b) return allCharacters.Set[a] > allCharacters.Set[b] end)
+
+	if not allCharacters.Set[addon.ThisCharKey] then
+		local characterID = addon:RenameInSetAndList(allCharacters, table.remove(entries, 1), addon.ThisCharKey)
+		MoveGuildToRuleset(characterID)
+	end
+
+	for _, key in ipairs(entries) do
+		table.insert(duplicateKeys, key)
+	end
+end
+
+local function DeleteDuplicates()
+	for _, key in ipairs(duplicateKeys) do
+		local account, realm, name = strsplit(".", key)
+
+		DataStore_CharacterGUIDs[allCharacters.Set[key]] = nil		-- so that the character is found by its GUID
+		addon:DeleteCharacter(name, realm, account)
+	end
+	wipe(duplicateKeys)
 end
 
 
@@ -190,6 +227,10 @@ end
 
 AddonFactory:OnPlayerLogin(function()
 	addon:SetLongRealmName(addon.ThisRealm:gsub(" ", ""), addon.ThisRealm)
+	
+	if AddonFactory.isForever then
+		DeleteDuplicates()
+	end
 	
 	SanitizeCharacters()
 end)
